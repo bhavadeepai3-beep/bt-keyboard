@@ -97,7 +97,15 @@ class MainActivity : Activity() {
 
     private fun refreshPaired() {
         paired = kb.pairedDevices()
-        val names = paired.map { it.name ?: it.address }
+        val names = paired.map {
+            val kind = when (it.bluetoothClass?.majorDeviceClass) {
+                android.bluetooth.BluetoothClass.Device.Major.COMPUTER -> "PC"
+                android.bluetooth.BluetoothClass.Device.Major.PHONE -> "phone"
+                android.bluetooth.BluetoothClass.Device.Major.AUDIO_VIDEO -> "audio/TV"
+                else -> "other"
+            }
+            "${it.name ?: it.address} ($kind)"
+        }
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, names)
     }
 
@@ -113,8 +121,10 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.btnConnect).setOnClickListener {
             if (!ready) return@setOnClickListener
             val d = paired.getOrNull(spinner.selectedItemPosition)
-            if (d == null) say("No paired device. Pair from PC first.") else kb.connect(d)
+            if (d == null) say("No paired device. Pair from PC first.")
+            else kb.connect(d)?.let { say(it) }
         }
+        findViewById<Button>(R.id.btnReregister).setOnClickListener { if (ready) kb.reregister() }
 
         val panelLive = findViewById<LinearLayout>(R.id.panelLive)
         val panelClip = findViewById<LinearLayout>(R.id.panelClip)

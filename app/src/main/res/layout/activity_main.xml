@@ -24,6 +24,12 @@
             android:layout_height="wrap_content"
             android:text="1. Make phone visible (then pair from PC)" />
 
+        <Button
+            android:id="@+id/btnReregister"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Re-register keyboard (if stuck)" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

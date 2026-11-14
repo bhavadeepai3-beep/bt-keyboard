@@ -8,6 +8,8 @@ import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import java.util.concurrent.Executors
 
 /** Makes the phone act as a Bluetooth HID keyboard. */
@@ -70,12 +72,7 @@ class HidKeyboard(
             if (profile != BluetoothProfile.HID_DEVICE) return
             val h = proxy as BluetoothHidDevice
             hid = h
-            val sdp = BluetoothHidDeviceAppSdpSettings(
-                "BT Keyboard", "Phone keyboard", "BtKeyboard",
-                BluetoothHidDevice.SUBCLASS1_KEYBOARD, descriptor
-            )
-            val ok = h.registerApp(sdp, null, null, exec, callback)
-            if (!ok) onStatus("registerApp failed. Phone may not support HID device role.")
+            doRegister(h)
         }
 
         override fun onServiceDisconnected(profile: Int) {
@@ -97,8 +94,45 @@ class HidKeyboard(
 
     fun pairedDevices(): List<BluetoothDevice> = adapter?.bondedDevices?.toList() ?: emptyList()
 
-    fun connect(device: BluetoothDevice) {
-        if (hid?.connect(device) != true) onStatus("Connect call failed.")
+    val isRegistered: Boolean get() = registered
+
+    private fun doRegister(h: BluetoothHidDevice) {
+        val sdp = BluetoothHidDeviceAppSdpSettings(
+            "BT Keyboard", "Phone keyboard", "BtKeyboard",
+            BluetoothHidDevice.SUBCLASS1_KEYBOARD, descriptor
+        )
+        val ok = h.registerApp(sdp, null, null, exec, callback)
+        if (!ok) onStatus("registerApp failed. Another app may hold the HID role. Tap Re-register.")
+    }
+
+    /** Drop and redo registration. Fixes stuck HID role. */
+    fun reregister() {
+        val h = hid
+        if (h == null) {
+            start()
+            return
+        }
+        try {
+            host?.let { h.disconnect(it) }
+            h.unregisterApp()
+        } catch (_: Exception) {
+        }
+        registered = false
+        host = null
+        onStatus("Re-registering...")
+        Handler(Looper.getMainLooper()).postDelayed({ hid?.let { doRegister(it) } }, 800)
+    }
+
+    /** Returns null if connect started, else a reason text. */
+    fun connect(device: BluetoothDevice): String? {
+        val h = hid ?: return "HID service not ready. Tap Re-register."
+        if (!registered) return "Keyboard not registered yet. Tap Re-register, wait for Ready."
+        if (device.bondState != BluetoothDevice.BOND_BONDED) {
+            return "Not paired. Pair phone from PC first."
+        }
+        if (h.connect(device)) return null
+        return "Phone refused to start connect. Connect from PC side: " +
+            "PC Bluetooth list > tap this phone > Connect."
     }
 
     fun disconnect() {
